@@ -36,6 +36,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn { border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13.5px; cursor: pointer; }
 .btn:hover { border-color: var(--ink); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#undo.restore { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); border-radius: 10px; padding: 6px; cursor: pointer; user-select: none; background: var(--surface); font-weight: 600; }
 .chip input { display: none; }
@@ -125,7 +126,7 @@ details.paste textarea { margin-top: 8px; }
       </form>
       <div class="listhead">
         <span id="lcount"></span>
-        <button class="btn" type="button" id="undo" hidden>↶ Sonuncunu sil</button>
+        <button class="btn" type="button" id="undo" hidden>✕ Hamısını sil</button>
       </div>
       <ol class="list" id="list"></ol>
 
@@ -323,13 +324,19 @@ details.paste textarea { margin-top: 8px; }
   const qin = $('#qin');
   let flashFrom = -1;
   const toText = (vals) => vals.map((q) => (q / 100).toString()).join('\n');
+  let restore = null, restoreTimer = 0;            // the list removed by "Hamısını sil", kept briefly for "Geri qaytar"
   function renderList() {
     const vals = parse(inp.value).vals;
     const sum = vals.reduce((a, b) => a + b, 0);
     $('#list').innerHTML = vals.map((q, i) => `<li${flashFrom >= 0 && i >= flashFrom ? ' class="new"' : ''}><span class="i">${i + 1}.</span><span class="a">${fmtM(q)} ₼</span><button type="button" data-del="${i}" aria-label="${i + 1}. məbləği sil" title="Sil">×</button></li>`).join('');
     flashFrom = -1;
     $('#lcount').innerHTML = vals.length ? `<b>${vals.length}</b> ödəniş · cəmi <b>${fmtM(sum)} ₼</b>` : 'Hələ məbləğ yoxdur — yuxarıda yazıb Enter basın.';
-    $('#undo').hidden = !vals.length;
+    const ub = $('#undo');
+    if (vals.length) restore = null;                  // something new was typed: the old list can't come back any more
+    const canRestore = restore !== null && !vals.length;
+    ub.hidden = !vals.length && !canRestore;
+    ub.textContent = canRestore ? '↶ Geri qaytar' : '✕ Hamısını sil';
+    ub.classList.toggle('restore', canRestore);
   }
   $('#qform').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -352,11 +359,20 @@ details.paste textarea { margin-top: 8px; }
     inp.value = toText(vals);
     render();
   });
+  // "Hamısını sil": clears the whole list; for 10 seconds the same button can bring it back
   $('#undo').onclick = () => {
-    const vals = parse(inp.value).vals; if (!vals.length) return;
-    const gone = vals.pop();
-    inp.value = toText(vals);
-    render(); toast(`${fmtM(gone)} ₼ silindi`); qin.focus();
+    clearTimeout(restoreTimer);
+    const vals = parse(inp.value).vals;
+    if (!vals.length) {
+      if (restore === null) return;
+      inp.value = restore; restore = null;
+      render(); toast('Geri qaytarıldı'); qin.focus();
+      return;
+    }
+    restore = inp.value;
+    inp.value = '';
+    render(); toast(`${vals.length} məbləğ silindi`); qin.focus();
+    restoreTimer = setTimeout(() => { restore = null; renderList(); }, 10000);
   };
 
   $('#example').onclick = () => { inp.value = '542, 341, 456, 742, 115, 669'; render(); };
